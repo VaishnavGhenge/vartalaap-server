@@ -46,8 +46,19 @@ func (r *InstantRegistry) ActivateOrAllow(room string, now time.Time, emptyGrace
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.rooms[room]
-	if !ok || entry.closed {
-		return ErrUnknownRoom
+	if !ok {
+		// Direct room links and post-restart rejoins arrive before POST /meets/new;
+		// first join creates and activates the instant room with the default TTL.
+		t := now
+		r.rooms[room] = &instantRoom{
+			createdAt:   now,
+			activatedAt: &t,
+			expiresAt:   now.Add(12 * time.Hour),
+		}
+		return nil
+	}
+	if entry.closed {
+		return ErrExpired
 	}
 	if entry.expired(now, emptyGrace) {
 		entry.closed = true

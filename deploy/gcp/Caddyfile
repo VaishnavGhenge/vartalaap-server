@@ -1,0 +1,9 @@
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy server:8080 {
+		# Flush immediately for WebSockets and streaming responses.
+		flush_interval -1
+		header_up X-Real-IP {remote_host}
+	}
+}

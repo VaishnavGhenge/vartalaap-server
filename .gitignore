@@ -2,7 +2,11 @@
 /dist/
 .env
 .env.local
+.env.prod
 deploy/.env.deploy
+deploy/gcp/.env.prod
+deploy/gcp/.env.railway.raw
+deploy/gcp/server
 *.log
 .DS_Store
 .idea/

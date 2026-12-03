@@ -38,3 +38,15 @@ func TestInstantRegistryExpiresAfterEmptyGrace(t *testing.T) {
 		t.Fatalf("after empty grace: want ErrExpired, got %v", err)
 	}
 }
+
+func TestInstantRegistryAutoCreatesUnknownRoomOnFirstJoin(t *testing.T) {
+	r := NewInstantRegistry()
+	now := time.Date(2026, 5, 19, 12, 0, 0, 0, time.UTC)
+
+	if err := r.ActivateOrAllow("new-room-123", now, 30*time.Minute); err != nil {
+		t.Fatalf("first join on unknown instant room should auto-create: %v", err)
+	}
+	if err := r.AllowActive("new-room-123", now.Add(time.Minute), 30*time.Minute); err != nil {
+		t.Fatalf("auto-created room should allow active infra: %v", err)
+	}
+}

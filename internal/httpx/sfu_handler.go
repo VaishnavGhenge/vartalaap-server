@@ -82,7 +82,7 @@ func allowSFURequest(w http.ResponseWriter, r *http.Request, peerLim, addrLim *R
 func handleSFUCreateSession(registry *sfu.Registry, cf *cfrealtime.Client, gate RoomAccessGate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			WriteError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
 			return
 		}
 		userID, _ := auth.UserIDFromContext(r.Context())
@@ -95,7 +95,7 @@ func handleSFUCreateSession(registry *sfu.Registry, cf *cfrealtime.Client, gate 
 		peerID := r.URL.Query().Get("peerId")
 		kind := r.URL.Query().Get("kind")
 		if roomID == "" || peerID == "" {
-			http.Error(w, "roomId and peerId query params are required", http.StatusBadRequest)
+			WriteError(w, http.StatusBadRequest, "INVALID_REQUEST", "roomId and peerId query params are required")
 			return
 		}
 		if guestRoom := auth.RoomIDFromContext(r.Context()); guestRoom != "" && guestRoom != roomID {
@@ -112,7 +112,7 @@ func handleSFUCreateSession(registry *sfu.Registry, cf *cfrealtime.Client, gate 
 		sessionID, err := cf.CreateSession(r.Context())
 		if err != nil {
 			slog.Error("sfu: create session", "err", err)
-			http.Error(w, "could not create SFU session", http.StatusBadGateway)
+			WriteError(w, http.StatusBadGateway, "SFU_CREATE_FAILED", "could not create SFU session")
 			return
 		}
 
@@ -137,7 +137,7 @@ func handleSFUSessionRoute(registry *sfu.Registry, cf *cfrealtime.Client, gate R
 			subPath = parts[1]
 		}
 		if sessionID == "" {
-			http.Error(w, "missing session id", http.StatusBadRequest)
+			WriteError(w, http.StatusBadRequest, "MISSING_SESSION_ID", "missing session id")
 			return
 		}
 
@@ -150,7 +150,7 @@ func handleSFUSessionRoute(registry *sfu.Registry, cf *cfrealtime.Client, gate R
 		userID, _ := auth.UserIDFromContext(r.Context())
 		ownerID, roomID, peerID, ok := registry.Lookup(sessionID)
 		if !ok || ownerID != userID {
-			http.Error(w, "session not found", http.StatusNotFound)
+			WriteError(w, http.StatusNotFound, "SESSION_NOT_FOUND", "session not found")
 			return
 		}
 		if guestRoom := auth.RoomIDFromContext(r.Context()); guestRoom != "" && guestRoom != roomID {
@@ -176,7 +176,7 @@ func handleSFUSessionRoute(registry *sfu.Registry, cf *cfrealtime.Client, gate R
 		case subPath == "" && r.Method == http.MethodDelete:
 			sfuClose(registry, sessionID)(w, r)
 		default:
-			http.Error(w, "not found", http.StatusNotFound)
+			WriteError(w, http.StatusNotFound, "NOT_FOUND", "not found")
 		}
 	}
 }
@@ -185,7 +185,7 @@ func sfuTracksNew(cf *cfrealtime.Client, sessionID, roomID, peerID string) http.
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req cfrealtime.TracksNewRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "invalid request", http.StatusBadRequest)
+			WriteError(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid request")
 			return
 		}
 
@@ -210,7 +210,7 @@ func sfuTracksNew(cf *cfrealtime.Client, sessionID, roomID, peerID string) http.
 			} else {
 				slog.Error("sfu: tracks/new", "err", err, "session", sessionID)
 			}
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			WriteError(w, http.StatusBadGateway, "SFU_UPSTREAM_ERROR", err.Error())
 			return
 		}
 
@@ -264,7 +264,7 @@ func sfuRenegotiate(cf *cfrealtime.Client, sessionID string) http.HandlerFunc {
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil ||
 			body.SessionDescription.SDP == "" || body.SessionDescription.Type == "" {
-			http.Error(w, "invalid request", http.StatusBadRequest)
+			WriteError(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid request")
 			return
 		}
 
@@ -278,7 +278,7 @@ func sfuRenegotiate(cf *cfrealtime.Client, sessionID string) http.HandlerFunc {
 				_, _ = w.Write(respBody)
 				return
 			}
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			WriteError(w, http.StatusBadGateway, "SFU_UPSTREAM_ERROR", err.Error())
 			return
 		}
 
@@ -311,7 +311,7 @@ func sfuTracksPassthrough(cf *cfrealtime.Client, sessionID, subPath string) http
 				_, _ = w.Write(respBody)
 				return
 			}
-			http.Error(w, err.Error(), http.StatusBadGateway)
+			WriteError(w, http.StatusBadGateway, "SFU_UPSTREAM_ERROR", err.Error())
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
