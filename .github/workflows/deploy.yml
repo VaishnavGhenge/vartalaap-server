@@ -1,4 +1,4 @@
-name: Backend CI
+name: Backend CI & Deploy
 
 on:
   push:
@@ -28,3 +28,64 @@ jobs:
 
       - name: Run vet
         run: go vet ./...
+
+  deploy:
+    name: Deploy to GCP VM
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.2'
+          cache: true
+
+      - name: Cross-compile static Linux binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -trimpath -ldflags="-s -w" \
+            -o deploy/gcp/server ./cmd/server
+
+      - name: Upload binary and restart server on GCP VM
+        env:
+          GCP_VM_HOST: ${{ secrets.GCP_VM_HOST }}
+          GCP_VM_USER: ${{ secrets.GCP_VM_USER }}
+          GCP_VM_SSH_KEY: ${{ secrets.GCP_VM_SSH_KEY }}
+        run: |
+          if [ -z "$GCP_VM_HOST" ] || [ -z "$GCP_VM_USER" ] || [ -z "$GCP_VM_SSH_KEY" ]; then
+            echo "Skipping deploy: set GCP_VM_HOST, GCP_VM_USER, and GCP_VM_SSH_KEY secrets in GitHub."
+            exit 0
+          fi
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "$GCP_VM_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$GCP_VM_HOST" >> ~/.ssh/known_hosts
+
+          scp -i ~/.ssh/deploy_key \
+            deploy/gcp/server \
+            deploy/gcp/Dockerfile.prebuilt \
+            deploy/gcp/docker-compose.prod.yml \
+            deploy/gcp/Caddyfile \
+            "${GCP_VM_USER}@${GCP_VM_HOST}:~/vartalaap-server/deploy/gcp/"
+
+          ssh -i ~/.ssh/deploy_key "${GCP_VM_USER}@${GCP_VM_HOST}" \
+            "cd ~/vartalaap-server/deploy/gcp && sudo docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build server"
+
+      - name: Verify production healthz
+        if: ${{ secrets.GCP_VM_HOST != '' }}
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS --max-time 10 https://api.getsessionly.com/healthz | grep -qx "ok"; then
+              echo "Health check passed"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health check failed"
+          exit 1

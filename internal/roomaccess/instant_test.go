@@ -43,10 +43,13 @@ func TestInstantRegistryAutoCreatesUnknownRoomOnFirstJoin(t *testing.T) {
 	r := NewInstantRegistry()
 	now := time.Date(2026, 5, 19, 12, 0, 0, 0, time.UTC)
 
-	if err := r.ActivateOrAllow("new-room-123", now, 30*time.Minute); err != nil {
+	if err := r.ActivateOrAllow("new-room-123", now, 30*time.Minute, 2*time.Hour); err != nil {
 		t.Fatalf("first join on unknown instant room should auto-create: %v", err)
 	}
 	if err := r.AllowActive("new-room-123", now.Add(time.Minute), 30*time.Minute); err != nil {
 		t.Fatalf("auto-created room should allow active infra: %v", err)
+	}
+	if err := r.AllowActive("new-room-123", now.Add(3*time.Hour), 30*time.Minute); !errors.Is(err, ErrExpired) {
+		t.Fatalf("auto-created room should respect custom TTL: want ErrExpired, got %v", err)
 	}
 }

@@ -41,19 +41,23 @@ func (r *InstantRegistry) Create(room string, now time.Time, ttl time.Duration) 
 	}
 }
 
-func (r *InstantRegistry) ActivateOrAllow(room string, now time.Time, emptyGrace time.Duration) error {
+func (r *InstantRegistry) ActivateOrAllow(room string, now time.Time, emptyGrace time.Duration, ttl ...time.Duration) error {
 	now = now.UTC()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.rooms[room]
 	if !ok {
 		// Direct room links and post-restart rejoins arrive before POST /meets/new;
-		// first join creates and activates the instant room with the default TTL.
+		// first join creates and activates the instant room with the configured TTL.
+		roomTTL := 12 * time.Hour
+		if len(ttl) > 0 && ttl[0] > 0 {
+			roomTTL = ttl[0]
+		}
 		t := now
 		r.rooms[room] = &instantRoom{
 			createdAt:   now,
 			activatedAt: &t,
-			expiresAt:   now.Add(12 * time.Hour),
+			expiresAt:   now.Add(roomTTL),
 		}
 		return nil
 	}

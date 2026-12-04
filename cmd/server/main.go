@@ -104,7 +104,7 @@ func main() {
 	callRoomGate := func(ctx context.Context, room string, activate bool) error {
 		if roomGate == nil {
 			if activate {
-				return instantRooms.ActivateOrAllow(room, time.Now().UTC(), cfg.InstantRoomEmptyGrace)
+				return instantRooms.ActivateOrAllow(room, time.Now().UTC(), cfg.InstantRoomEmptyGrace, cfg.InstantRoomTTL)
 			}
 			return instantRooms.AllowActive(room, time.Now().UTC(), cfg.InstantRoomEmptyGrace)
 		}
@@ -262,7 +262,7 @@ func main() {
 				return err
 			}
 			if activate {
-				return instantRooms.ActivateOrAllow(room, time.Now().UTC(), cfg.InstantRoomEmptyGrace)
+				return instantRooms.ActivateOrAllow(room, time.Now().UTC(), cfg.InstantRoomEmptyGrace, cfg.InstantRoomTTL)
 			}
 			return instantRooms.AllowActive(room, time.Now().UTC(), cfg.InstantRoomEmptyGrace)
 		}
